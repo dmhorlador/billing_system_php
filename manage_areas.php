@@ -9,10 +9,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action'])) {
     
     if ($_POST['action'] == 'add') {
         $area_name = sanitize_input($_POST['area_name']);
-        $description = sanitize_input($_POST['description']);
         
-        $stmt = $conn->prepare("INSERT INTO areas (area_name, description) VALUES (?, ?)");
-        $stmt->bind_param("ss", $area_name, $description);
+        $stmt = $conn->prepare("INSERT INTO areas (area_name) VALUES (?)");
+        $stmt->bind_param("s", $area_name);
         
         if ($stmt->execute()) {
             log_activity($_SESSION['user_id'], 'ADD_AREA', 'areas', $stmt->insert_id, "Added area: $area_name");
@@ -26,10 +25,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action'])) {
     elseif ($_POST['action'] == 'edit') {
         $area_id = intval($_POST['area_id']);
         $area_name = sanitize_input($_POST['area_name']);
-        $description = sanitize_input($_POST['description']);
         
-        $stmt = $conn->prepare("UPDATE areas SET area_name = ?, description = ? WHERE area_id = ?");
-        $stmt->bind_param("ssi", $area_name, $description, $area_id);
+        $stmt = $conn->prepare("UPDATE areas SET area_name = ? WHERE area_id = ?");
+        $stmt->bind_param("si", $area_name, $area_id);
         
         if ($stmt->execute()) {
             log_activity($_SESSION['user_id'], 'EDIT_AREA', 'areas', $area_id, "Updated area: $area_name");
@@ -75,7 +73,9 @@ $areas = $conn->query("SELECT a.*,
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Manage Areas - AR NOVALINK Billing System</title>
+    <title>Manage Areas - NOVALINK Billing System</title>
+        <link rel="shortcut icon" type="x-icon" href="images/logo.jpg">
+
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -87,7 +87,7 @@ $areas = $conn->query("SELECT a.*,
         <main class="main-content">
             <div class="page-header">
                 <div>
-                    <h1>Manage Service Areas / Barangays</h1>
+                    <h1>Manage Service Areas</h1>
                     <p>Add, edit, or remove service coverage areas</p>
                 </div>
                 <button onclick="openAddModal()" class="btn btn-primary">
@@ -126,11 +126,10 @@ $areas = $conn->query("SELECT a.*,
                 <table>
                     <thead>
                         <tr>
-                            <th>ID</th>
-                            <th>Area / Barangay Name</th>
-                            <th>Description</th>
-                            <th>Customers</th>
-                            <th>Created</th>
+                            <th style="width: 150px;">ID</th>
+                            <th>Area/Municipality Name</th>
+                            <th style="width: 200px;">Customers</th>
+                            <th style="width: 200px;">Created</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -140,7 +139,6 @@ $areas = $conn->query("SELECT a.*,
                             <tr>
                                 <td><?php echo $area['area_id']; ?></td>
                                 <td><strong><?php echo htmlspecialchars($area['area_name']); ?></strong></td>
-                                <td><?php echo htmlspecialchars($area['description'] ?? 'N/A'); ?></td>
                                 <td>
                                     <?php if ($area['customer_count'] > 0): ?>
                                         <span class="badge badge-info"><?php echo $area['customer_count']; ?> customers</span>
@@ -179,7 +177,7 @@ $areas = $conn->query("SELECT a.*,
                             <?php endwhile; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="6" class="text-center">No areas found. Click "Add New Area" to create one.</td>
+                                <td colspan="5" class="text-center">No areas found. Click "Add New Area" to create one.</td>
                             </tr>
                         <?php endif; ?>
                     </tbody>
@@ -190,8 +188,7 @@ $areas = $conn->query("SELECT a.*,
     
     <!-- Add Area Modal -->
     <div id="addModal" class="modal">
-        <div class="modal-content" style="position: absolute; top: 50%;
-        left: 50%; transform: translate(-50%, -50%);">
+        <div class="modal-content">
             <div class="modal-header">
                 <h2>Add New Service Area</h2>
                 <button type="button" class="modal-close" onclick="closeAddModal()">&times;</button>
@@ -201,13 +198,8 @@ $areas = $conn->query("SELECT a.*,
                     <input type="hidden" name="action" value="add">
                     
                     <div class="form-group">
-                        <label for="area_name">Area / Barangay Name *</label>
-                        <input type="text" id="area_name" name="area_name" required placeholder="e.g., Barangay 1, Poblacion, San Jose">
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="description">Description</label>
-                        <textarea id="description" name="description" rows="3" placeholder="Optional description or notes about this area"></textarea>
+                        <label for="area_name">Area/Municipality Name *</label>
+                        <input type="text" id="area_name" name="area_name" required placeholder="e.g., Passi City, San Enrique">
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -220,7 +212,7 @@ $areas = $conn->query("SELECT a.*,
     
     <!-- Edit Area Modal -->
     <div id="editModal" class="modal">
-        <div class="modal-content" style="position: relative; top: 50%; left: 50%; transform: translate(-50%, -50%);">
+        <div class="modal-content">
             <div class="modal-header">
                 <h2>Edit Service Area</h2>
                 <button type="button" class="modal-close" onclick="closeEditModal()">&times;</button>
@@ -231,13 +223,8 @@ $areas = $conn->query("SELECT a.*,
                     <input type="hidden" id="edit_area_id" name="area_id">
                     
                     <div class="form-group">
-                        <label for="edit_area_name">Area / Barangay Name *</label>
+                        <label for="edit_area_name">Area/Municipality Name *</label>
                         <input type="text" id="edit_area_name" name="area_name" required>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="edit_description">Description</label>
-                        <textarea id="edit_description" name="description" rows="3"></textarea>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -249,7 +236,7 @@ $areas = $conn->query("SELECT a.*,
     </div>
     
     <!-- Delete Form (hidden) -->
-    <form id="deleteForm" method="POST" style="display: none;">
+    <form id="deleteForm" method="POST" class="d-none">
         <input type="hidden" name="action" value="delete">
         <input type="hidden" id="delete_area_id" name="area_id">
     </form>
@@ -267,7 +254,6 @@ $areas = $conn->query("SELECT a.*,
         function openEditModal(area) {
             document.getElementById('edit_area_id').value = area.area_id;
             document.getElementById('edit_area_name').value = area.area_name;
-            document.getElementById('edit_description').value = area.description || '';
             document.getElementById('editModal').style.display = 'block';
         }
         
@@ -294,6 +280,7 @@ $areas = $conn->query("SELECT a.*,
             }
         }
     </script>
+<?php include "includes/footer.php"; ?>
 </body>
 </html>
 <?php $conn->close(); ?>

@@ -11,7 +11,8 @@ $packages = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bulk Print - AR NOVALINK</title>
+    <title>Bulk Print - NOVALINK</title>
+    <link rel="shortcut icon" type="x-icon" href="images/logo.jpg">
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -19,7 +20,12 @@ $packages = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY 
     <div class="container">
         <?php include 'includes/sidebar.php'; ?>
         <main class="main-content">
-            <div class="page-header"><h1>Bulk Printing</h1><p>Print multiple billing statements or installation forms</p></div>
+            <div class="page-header">
+                <div>
+                    <h1>Bulk Printing</h1>
+                    <p>Print multiple billing statements or installation forms</p>
+                </div>
+            </div>
             
             <div class="dashboard-widgets">
                 <!-- Bulk Billing Statements -->
@@ -47,7 +53,7 @@ $packages = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY 
                             </div>
                             <div class="form-row">
                                 <div class="form-group">
-                                    <label>Customer Status</label>
+                                    <label>Subscriber Status</label>
                                     <select name="status">
                                         <option value="">All Status</option>
                                         <option value="active">Active</option>
@@ -56,12 +62,18 @@ $packages = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY 
                                     </select>
                                 </div>
                                 <div class="form-group">
-                                    <label>Area</label>
-                                    <select name="area_id">
+                                    <label>Area/Municipality</label>
+                                    <select name="area_id" id="bulkBillingArea" onchange="loadBarangaysFor('bulkBillingArea','bulkBillingBarangay')">
                                         <option value="0">All Areas</option>
                                         <?php $areas->data_seek(0); while ($a = $areas->fetch_assoc()): ?>
                                         <option value="<?php echo $a['area_id']; ?>"><?php echo htmlspecialchars($a['area_name']); ?></option>
                                         <?php endwhile; ?>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Barangay/Street</label>
+                                    <select name="barangay_id" id="bulkBillingBarangay" disabled>
+                                        <option value="0">All Barangays/Streets</option>
                                     </select>
                                 </div>
                                 <div class="form-group">
@@ -86,7 +98,7 @@ $packages = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY 
                         <form id="bulkInstallForm">
                             <div class="form-row">
                                 <div class="form-group">
-                                    <label>Customer Status</label>
+                                    <label>Subscriber Status</label>
                                     <select name="inst_status">
                                         <option value="">All</option>
                                         <option value="active">Active</option>
@@ -94,12 +106,18 @@ $packages = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY 
                                     </select>
                                 </div>
                                 <div class="form-group">
-                                    <label>Area</label>
-                                    <select name="inst_area">
+                                    <label>Area/Municipality</label>
+                                    <select name="inst_area" id="bulkInstallArea" onchange="loadBarangaysFor('bulkInstallArea','bulkInstallBarangay')">
                                         <option value="0">All Areas</option>
                                         <?php $areas->data_seek(0); while ($a = $areas->fetch_assoc()): ?>
                                         <option value="<?php echo $a['area_id']; ?>"><?php echo htmlspecialchars($a['area_name']); ?></option>
                                         <?php endwhile; ?>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Barangay/Street</label>
+                                    <select name="inst_barangay" id="bulkInstallBarangay" disabled>
+                                        <option value="0">All Barangays/Streets</option>
                                     </select>
                                 </div>
                             </div>
@@ -114,9 +132,9 @@ $packages = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY 
                 <div class="widget-header"><h2>👤 Individual Print</h2></div>
                 <div class="widget-content">
                     <div class="form-group">
-                        <label>Search Customer</label>
-                        <input type="text" id="print-search" placeholder="Type customer name or account #..." autocomplete="off">
-                        <div id="print-results" style="margin-top:10px;"></div>
+                        <label>Search Subscriber</label>
+                        <input type="text" id="print-search" placeholder="Type subscriber name or account #..." autocomplete="off">
+                        <div id="print-results" class="mt-1"></div>
                     </div>
                 </div>
             </div>
@@ -125,6 +143,34 @@ $packages = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY 
     
     <script src="js/script.js"></script>
     <script>
+        // Load Barangay/Street options for the selected Area/Municipality
+        function loadBarangaysFor(areaSelectId, barangaySelectId) {
+            const areaSelect = document.getElementById(areaSelectId);
+            const barangaySelect = document.getElementById(barangaySelectId);
+            const areaId = areaSelect.value;
+
+            barangaySelect.innerHTML = '<option value="0">All Barangays/Streets</option>';
+
+            if (!areaId || areaId == '0') {
+                barangaySelect.disabled = true;
+                return;
+            }
+
+            barangaySelect.disabled = true;
+            fetch(`ajax/get_barangays.php?area_id=${areaId}`)
+                .then(r => r.json())
+                .then(barangays => {
+                    barangays.forEach(b => {
+                        const opt = document.createElement('option');
+                        opt.value = b.barangay_id;
+                        opt.textContent = b.barangay_name;
+                        barangaySelect.appendChild(opt);
+                    });
+                    barangaySelect.disabled = false;
+                })
+                .catch(() => { barangaySelect.disabled = false; });
+        }
+
         function printBulkBilling() {
             const form = document.getElementById('bulkBillingForm');
             const data = new FormData(form);
@@ -137,15 +183,14 @@ $packages = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY 
             const form = document.getElementById('bulkInstallForm');
             const status = form.querySelector('[name=inst_status]').value;
             const area = form.querySelector('[name=inst_area]').value;
-            // Fetch customer IDs and open print pages
-            let url = `ajax/search_customers.php?q=&status=${status}&area=${area}`;
+            const barangay = form.querySelector('[name=inst_barangay]').value;
+            let url = `ajax/search_customers.php?q=&status=${status}&area=${area}&barangay=${barangay}`;
             fetch(url).then(r=>r.json()).then(customers => {
-                if (customers.length === 0) { alert('No customers found with these filters.'); return; }
+                if (customers.length === 0) { alert('No subscribers found with these filters.'); return; }
+                // Build comma-separated list of customer IDs
                 const ids = customers.map(c => c.customer_id).join(',');
-                // Open each in sequence (or combined page)
-                customers.forEach((c, i) => {
-                    setTimeout(() => window.open(`print_installation.php?id=${c.customer_id}`, '_blank'), i * 200);
-                });
+                // Open single window with all IDs
+                window.open(`print_installation.php?ids=${ids}`, '_blank');
             });
         }
         
@@ -161,7 +206,7 @@ $packages = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY 
                     .then(customers => {
                         let html = '';
                         customers.forEach(c => {
-                            html += `<div style="padding:8px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;">
+                            html += `<div class="search-result-item">
                                 <div><strong>${c.subscriber_name}</strong> (${c.account_number})</div>
                                 <div>
                                     <a href="print_billing_statement.php?id=${c.customer_id}" target="_blank" class="btn btn-sm btn-primary">Print SOA</a>
@@ -169,11 +214,12 @@ $packages = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY 
                                 </div>
                             </div>`;
                         });
-                        document.getElementById('print-results').innerHTML = html || '<div style="padding:10px;color:#999;">No results</div>';
+                        document.getElementById('print-results').innerHTML = html || '<div class="search-no-results">No results</div>';
                     });
             }, 300);
         });
     </script>
+<?php include "includes/footer.php"; ?>
 </body>
 </html>
 <?php $conn->close(); ?>

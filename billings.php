@@ -40,23 +40,73 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action'])) {
             if (!$should_bill) { $skipped++; continue; }
             
             $internet_fee = $customer['monthly_fee'];
-            $total_amount = $previous_balance + $internet_fee;
-            $net_amount = $total_amount;
+
+            /* ── Roll in any pending Service Fee / Material charges for this subscriber ── */
+            $svc_fee_total = 0.00;
+            $material_fee_total = 0.00;
+            $charge_ids = [];
+            $pending_result = $conn->query("SELECT charge_id, charge_type, amount FROM pending_charges WHERE customer_id = $customer_id AND status = 'pending'");
+            if ($pending_result && $pending_result->num_rows > 0) {
+                while ($pc = $pending_result->fetch_assoc()) {
+                    if ($pc['charge_type'] == 'service_fee') $svc_fee_total += floatval($pc['amount']);
+                    else $material_fee_total += floatval($pc['amount']);
+                    $charge_ids[] = intval($pc['charge_id']);
+                }
+            }
+
+            /* ── Check for unused advance credits for this subscriber ── */
+            $advance_credit = 0.00;
+            $advance_ids    = [];
+            $adv_result = $conn->query("SELECT advance_id, amount FROM advance_payments WHERE customer_id = $customer_id AND applied_billing_id IS NULL ORDER BY payment_date ASC");
+            if ($adv_result && $adv_result->num_rows > 0) {
+                while ($adv = $adv_result->fetch_assoc()) {
+                    $advance_credit += floatval($adv['amount']);
+                    $advance_ids[]   = intval($adv['advance_id']);
+                }
+            }
+
+            $total_amount   = $previous_balance + $internet_fee + $svc_fee_total + $material_fee_total;
+            $credit_applied = min($advance_credit, $total_amount);  // can't apply more than owed
+            $net_amount     = max(0, $total_amount - $credit_applied);
+            $billing_status = ($net_amount <= 0) ? 'paid' : 'unpaid';
             $last_day = date('t', strtotime($billing_date));
             $due_date = "$year-$month-$last_day";
             
-            $stmt = $conn->prepare("INSERT INTO billings (customer_id, billing_month, billing_year, internet_fee, cable_fee, service_fee, material_fee, previous_balance, total_amount, discount, net_amount, due_date, auto_generated) VALUES (?,?,?,?,0,0,0,?,?,0,?,?,1)");
-            $stmt->bind_param("iiiddddds", $customer_id, $month, $year, $internet_fee, $previous_balance, $total_amount, $net_amount, $due_date);
-            if ($stmt->execute()) { $generated++; } else { $errors[] = $stmt->error; }
+            $stmt = $conn->prepare("INSERT INTO billings (customer_id, billing_month, billing_year, internet_fee, cable_fee, service_fee, material_fee, previous_balance, total_amount, discount, net_amount, due_date, status, auto_generated) VALUES (?,?,?,?,0,?,?,?,?,0,?,?,?,1)");
+            $stmt->bind_param("iiiddddddss", $customer_id, $month, $year, $internet_fee, $svc_fee_total, $material_fee_total, $previous_balance, $total_amount, $net_amount, $due_date, $billing_status);
+            if ($stmt->execute()) {
+                $new_billing_id = $stmt->insert_id;
+                $generated++;
+
+                /* Attach the pending charges to this new bill so they print itemized and can be marked paid together */
+                if (count($charge_ids) > 0) {
+                    $charge_ids_str = implode(',', $charge_ids);
+                    $conn->query("UPDATE pending_charges SET status = 'billed', billing_id = $new_billing_id WHERE charge_id IN ($charge_ids_str)");
+                }
+
+                /* Mark advance payments as applied to this new billing row */
+                if (count($advance_ids) > 0) {
+                    $ids_str = implode(',', $advance_ids);
+                    $conn->query("UPDATE advance_payments SET applied_billing_id = $new_billing_id, applied_at = NOW() WHERE advance_id IN ($ids_str)");
+
+                    /* If credit exceeded the bill, carry the remainder forward */
+                    $remainder = $advance_credit - $credit_applied;
+                    if ($remainder > 0.01) {
+                        $carry_or   = 'ADV-CARRY-' . $customer_id . '-' . $month . $year;
+                        $carry_date = "$year-$month-01";
+                        $uid        = intval($_SESSION['user_id']);
+                        $conn->query("INSERT IGNORE INTO advance_payments (customer_id, or_number, payment_date, amount, payment_method, cashier_id, remarks) VALUES ($customer_id, '$carry_or', '$carry_date', $remainder, 'others', $uid, 'Auto-carried advance credit from billing generation')");
+                    }
+                }
+            } else { $errors[] = $stmt->error; }
             $stmt->close();
         }
         
         log_activity($_SESSION['user_id'], 'GENERATE_BILLING', 'billings', null, "Generated $generated billings for " . get_month_name($month) . " $year");
-        $success = "Generated $generated billings. Skipped $skipped.";
+        $success = "Generated $generated billings for " . get_month_name($month) . " $year. Skipped $skipped." . ($advance_credit > 0 || count($advance_ids) > 0 ? " Advance credits auto-applied where available." : "");
         if (count($errors) > 0) $error = implode(', ', $errors);
     }
     
-    // Add Fees (improved with specific fee types)
     if ($_POST['action'] == 'add_fees' && $_SESSION['role'] == 'admin') {
         $billing_id = intval($_POST['billing_id']);
         $fee_type = sanitize_input($_POST['fee_type']);
@@ -64,20 +114,17 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action'])) {
         $fee_description = sanitize_input($_POST['fee_description'] ?? '');
         
         if ($fee_amount > 0) {
-            // Insert into billing_fees table
             $stmt = $conn->prepare("INSERT INTO billing_fees (billing_id, fee_type, fee_description, amount, created_by) VALUES (?,?,?,?,?)");
             $stmt->bind_param("issdi", $billing_id, $fee_type, $fee_description, $fee_amount, $_SESSION['user_id']);
             $stmt->execute();
             $stmt->close();
             
-            // Update billing totals
             $billing = $conn->query("SELECT * FROM billings WHERE billing_id = $billing_id")->fetch_assoc();
             if ($billing) {
                 $new_service = $billing['service_fee'] + $fee_amount;
                 $current_charges = $billing['internet_fee'] + $billing['cable_fee'] + $new_service + $billing['material_fee'];
                 $total = $billing['previous_balance'] + $current_charges;
                 $net = $total - $billing['discount'];
-                
                 $conn->query("UPDATE billings SET service_fee = $new_service, total_amount = $total, net_amount = $net WHERE billing_id = $billing_id");
             }
             
@@ -118,7 +165,8 @@ $pkgs = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY pack
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Billings - AR NOVALINK</title>
+    <link rel="shortcut icon" type="x-icon" href="images/logo.jpg">
+    <title>Billings - NOVALINK</title>
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -127,45 +175,56 @@ $pkgs = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY pack
         <?php include 'includes/sidebar.php'; ?>
         <main class="main-content">
             <div class="page-header">
-                <h1>Billing Management</h1>
-                <p>Generate and manage monthly billings</p>
+                <div>
+                    <h1>Billing Management</h1>
+                    <p>Generate and manage monthly billings</p>
+                </div>
             </div>
             
             <?php if (isset($success)): ?><div class="alert alert-success"><?php echo $success; ?></div><?php endif; ?>
             <?php if (isset($error)): ?><div class="alert alert-error"><?php echo $error; ?></div><?php endif; ?>
-            
+
             <?php if ($_SESSION['role'] == 'admin'): ?>
+            <!-- ── Generate Billing Widget (admin only) ── -->
             <div class="widget mb-3">
-                <div class="widget-header"><h2>Generate Monthly Billing</h2></div>
+                <div class="widget-header"><h2>&#128196; Generate Monthly Billing</h2></div>
                 <div class="widget-content">
-                    <form method="POST" onsubmit="return confirm('Generate billing for all eligible customers?');">
+                    <p style="font-size:13px;color:var(--dark-gray);margin-bottom:16px;">
+                        Select a month and year then click <strong>Generate</strong>.
+                        The system will create billing rows for all active subscribers.
+                        Existing billings for that period are skipped automatically.
+                        Any unused advance credits will be applied at this step.
+                    </p>
+                    <form method="POST" onsubmit="return confirm('Generate billing for all eligible subscribers for the selected period?');">
                         <input type="hidden" name="action" value="generate">
                         <div class="form-row">
                             <div class="form-group">
                                 <label>Month</label>
                                 <select name="month" required>
-                                    <?php for ($m=1;$m<=12;$m++): ?>
-                                    <option value="<?php echo $m; ?>" <?php echo $m==date('n')?'selected':''; ?>><?php echo get_month_name($m); ?></option>
+                                    <?php for ($m = 1; $m <= 12; $m++): ?>
+                                    <option value="<?php echo $m; ?>" <?php echo $m == date('n') ? 'selected' : ''; ?>>
+                                        <?php echo get_month_name($m); ?>
+                                    </option>
                                     <?php endfor; ?>
                                 </select>
                             </div>
                             <div class="form-group">
                                 <label>Year</label>
                                 <select name="year" required>
-                                    <?php for ($y=date('Y');$y<=date('Y')+1;$y++): ?>
+                                    <?php for ($y = date('Y'); $y <= date('Y') + 1; $y++): ?>
                                     <option value="<?php echo $y; ?>"><?php echo $y; ?></option>
                                     <?php endfor; ?>
                                 </select>
                             </div>
-                            <div class="form-group" style="display:flex;align-items:flex-end;">
-                                <button type="submit" class="btn btn-primary">Generate Billings</button>
+                            <div class="form-group form-group-btn">
+                                <button type="submit" class="btn btn-primary">&#9889; Generate Billings</button>
                             </div>
                         </div>
                     </form>
                 </div>
             </div>
             <?php endif; ?>
-            
+
             <div class="table-container">
                 <div class="table-header">
                     <h2>View Billings</h2>
@@ -180,8 +239,8 @@ $pkgs = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY pack
                     </div>
                 </div>
                 
-                <div style="padding:15px;border-bottom:1px solid var(--border-color);">
-                    <form method="GET" class="filter-group" style="flex-wrap:wrap;gap:8px;">
+                <div class="table-filter-bar">
+                    <form method="GET" class="filter-group">
                         <select name="month">
                             <?php for ($m=1;$m<=12;$m++): ?>
                             <option value="<?php echo $m; ?>" <?php echo $m==$month_filter?'selected':''; ?>><?php echo get_month_name($m); ?></option>
@@ -239,7 +298,7 @@ $pkgs = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY pack
                                 <?php $sc = $row['status']=='paid'?'success':($row['status']=='partial'?'warning':'danger'); ?>
                                 <span class="badge badge-<?php echo $sc; ?>"><?php echo ucfirst($row['status']); ?></span>
                             </td>
-                            <td style="white-space:nowrap;">
+                            <td class="col-nowrap">
                                 <a href="print_billing_statement.php?id=<?php echo $row['customer_id']; ?>&month=<?php echo $row['billing_month']; ?>&year=<?php echo $row['billing_year']; ?>" target="_blank" class="btn btn-sm btn-primary">Print SOA</a>
                                 <?php if ($_SESSION['role'] == 'admin'): ?>
                                 <button onclick="openAddFeesModal(<?php echo $row['billing_id']; ?>, '<?php echo htmlspecialchars($row['subscriber_name']); ?>', '<?php echo get_month_name($row['billing_month']).' '.$row['billing_year']; ?>')" class="btn btn-sm btn-secondary">Add Fees</button>
@@ -257,7 +316,7 @@ $pkgs = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY pack
     
     <?php if ($_SESSION['role'] == 'admin'): ?>
     <div id="addFeesModal" class="modal">
-        <div class="modal-content" style="max-width:550px;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);">
+        <div class="modal-content modal-content-sm">
             <div class="modal-header"><h2>Add Fee</h2><button class="modal-close" onclick="closeModal('addFeesModal')">&times;</button></div>
             <form method="POST"><div class="modal-body">
                 <input type="hidden" name="action" value="add_fees">
@@ -300,6 +359,7 @@ $pkgs = $conn->query("SELECT * FROM packages WHERE status='active' ORDER BY pack
             document.getElementById('addFeesModal').classList.add('show');
         }
     </script>
+<?php include "includes/footer.php"; ?>
 </body>
 </html>
 <?php $conn->close(); ?>

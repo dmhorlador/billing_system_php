@@ -7,7 +7,7 @@
         
         <li><a href="customers.php" class="<?php echo $current_page=='customers.php'?'active':''; ?>">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
-            <span>Customers</span></a></li>
+            <span>Subscribers</span></a></li>
         
         <?php if ($_SESSION['role'] == 'cashier' || $_SESSION['role'] == 'admin'): ?>
         <li><a href="payments.php" class="<?php echo $current_page=='payments.php'?'active':''; ?>">
@@ -37,6 +37,10 @@
         <li><a href="manage_areas.php" class="<?php echo $current_page=='manage_areas.php'?'active':''; ?>">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
             <span>Manage Areas</span></a></li>
+
+        <li><a href="manage_barangays.php" class="<?php echo $current_page=='manage_barangays.php'?'active':''; ?>">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span>Manage Barangays/Streets</span></a></li>
         
         <li><a href="manage_packages.php" class="<?php echo $current_page=='manage_packages.php'?'active':''; ?>">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>

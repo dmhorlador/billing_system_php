@@ -78,7 +78,9 @@ $packages = $conn->query("SELECT * FROM packages ORDER BY bandwidth_mbps");
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Settings - AR NOVALINK</title>
+    <title>Settings - NOVALINK</title>
+        <link rel="shortcut icon" type="x-icon" href="images/logo.jpg">
+
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -86,7 +88,12 @@ $packages = $conn->query("SELECT * FROM packages ORDER BY bandwidth_mbps");
     <div class="container">
         <?php include 'includes/sidebar.php'; ?>
         <main class="main-content">
-            <div class="page-header"><h1>System Settings</h1><p>Configure system preferences</p></div>
+            <div class="page-header">
+                <div>
+                <h1>System Settings</h1>
+                <p>Configure system preferences</p>
+                </div>
+            </div>
             
             <?php if (isset($success)): ?><div class="alert alert-success"><?php echo $success; ?></div><?php endif; ?>
             <?php if (isset($error)): ?><div class="alert alert-error"><?php echo $error; ?></div><?php endif; ?>
@@ -100,8 +107,8 @@ $packages = $conn->query("SELECT * FROM packages ORDER BY bandwidth_mbps");
                             <input type="hidden" name="action" value="update_reminder">
                             <div class="form-group">
                                 <label>Announcement / Reminder Text (appears on billing statements):</label>
-                                <textarea name="billing_reminder" rows="6" style="font-family:monospace;"><?php echo htmlspecialchars($reminder); ?></textarea>
-                                <small style="color:#666;">Use \n for line breaks. Text like "TEMPORARY DISCONNECTION" will be highlighted in red.</small>
+                                <textarea name="billing_reminder" rows="6" class="monospace"><?php echo htmlspecialchars($reminder); ?></textarea>
+                                <small>Use \n for line breaks. Text like "TEMPORARY DISCONNECTION" will be highlighted in red.</small>
                             </div>
                             <div class="form-group">
                                 <label>Thank You Tagline (bottom of statement):</label>
@@ -130,7 +137,7 @@ $packages = $conn->query("SELECT * FROM packages ORDER BY bandwidth_mbps");
             <div class="widget mt-3">
                 <div class="widget-header"><h2>System Information</h2></div>
                 <div class="widget-content">
-                    <div class="form-group"><strong>Application:</strong> AR NOVALINK Billing System v2.0</div>
+                    <div class="form-group"><strong>Application:</strong>   NOVALINK Billing System v2.0</div>
                     <div class="form-group"><strong>Database:</strong> ar_novalink_billing</div>
                     <div class="form-group"><strong>PHP Version:</strong> <?php echo phpversion(); ?></div>
                     <div class="form-group"><strong>Server Time:</strong> <?php echo date('F d, Y h:i:s A'); ?></div>
@@ -150,6 +157,7 @@ $packages = $conn->query("SELECT * FROM packages ORDER BY bandwidth_mbps");
         </main>
     </div>
     <script src="js/script.js"></script>
+<?php include "includes/footer.php"; ?>
 </body>
 </html>
 <?php $conn->close(); ?>

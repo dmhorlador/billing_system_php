@@ -48,11 +48,20 @@ $invoice_number = str_pad($payment['payment_id'], 7, '0', STR_PAD_LEFT);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Service Invoice - Nova Link Digital Systems</title>
+        <link rel="shortcut icon" type="x-icon" href="images/logo.jpg">
+
     <style>
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
+        }
+
+        /* Official receipt paper size: 5½ × 4 inches (landscape fits this invoice's
+           wide items table + side-by-side totals best) */
+        @page {
+            size: 5.5in 4in;
+            margin: 0.12in;
         }
         
         body {
@@ -269,26 +278,89 @@ $invoice_number = str_pad($payment['payment_id'], 7, '0', STR_PAD_LEFT);
         .print-btn:hover {
             background: #001540;
         }
-        
+
+        .print-reminder {
+            max-width: 800px;
+            margin: 0 auto 15px;
+            background: #fff8e1;
+            border: 1px solid #f0c14b;
+            border-radius: 5px;
+            padding: 10px 15px;
+            font-family: Arial, sans-serif;
+            font-size: 13px;
+            color: #5a4400;
+        }
+
         @media print {
             body {
                 background: white;
                 padding: 0;
+                width: 5.5in;
             }
-            
+
+            .print-btn,
+            .print-reminder {
+                display: none !important;
+            }
+
             .invoice {
                 box-shadow: none;
-                padding: 20px;
                 max-width: 100%;
+                width: none;   /* 5.5in page minus 0.12in margins each side */
+                margin: 0;
+                padding: 0.05in;
+                page-break-inside: avoid;
+                page-break-after: avoid;
             }
-            
-            .print-btn {
-                display: none;
-            }
+
+            /* Aggressively compact every section so the whole invoice fits
+               on a single 5.5in x 4in receipt without overflow to page 2 */
+            .header { margin-bottom: 4px; padding-bottom: 4px; }
+            .company-name { font-size: 9px; margin-bottom: 2px; }
+            .company-info { font-size: 6px; line-height: 1.1; }
+
+            .invoice-title-section { margin: 4px 0; }
+            .invoice-title { font-size: 9px; }
+            .date-row { margin-top: 3px !important; }
+            .checkbox-box { width: 8px; height: 8px; }
+            .payment-type { gap: 8px; font-size: 6px; }
+            .date-field { min-width: 60px; font-size: 6px; }
+
+            .sold-to { margin: 4px 0; font-size: 6px; }
+            .sold-to-heading { margin-bottom: 3px !important; font-size: 6px; }
+            .field-row { margin: 1px 0; }
+            .field-label { min-width: 55px; font-size: 6px; }
+            .field-value { font-size: 6px; padding-left: 4px; }
+
+            .items-table { margin: 4px 0; font-size: 6px; }
+            .items-table th, .items-table td { padding: 1px 2px; }
+
+            .totals-section { margin-top: 4px; }
+            .disclaimer { font-size: 5px; padding: 3px; }
+            .received-section { gap: 4px; margin-top: 3px; font-size: 6px; }
+            .received-section .checkbox-box { width: 7px; height: 7px; }
+            .amount-words-box { margin-top: 3px !important; min-height: 12px !important; padding: 2px !important; font-size: 6px; }
+            .total-row { padding: 1px 0; font-size: 6px; }
+            .total-row.main { font-size: 7px; margin-top: 3px; }
+            .sc-pwd-notes { margin-top: 3px !important; font-size: 4.5px !important; line-height: 1.15; }
+
+            .footer-info { margin-top: 4px; font-size: 4.5px; line-height: 1.15; }
+
+            .signatures { margin-top: 6px; padding: 4px 0; }
+            .sig-space { margin-bottom: 6px !important; }
+            .signature-line { min-width: 90px; font-size: 6px; }
+            .sig-label { font-size: 6px !important; }
+
+            .invoice-number-section { margin-top: 4px; padding-top: 4px; }
+            .invoice-no { font-size: 6px; }
+            .invoice-no-value { font-size: 9px; }
         }
     </style>
 </head>
 <body>
+    <div class="print-reminder no-print">
+        📋 Before printing: open the browser's print dialog, expand <strong>"More settings"</strong>, and <strong>uncheck "Headers and footers"</strong> — this hides the date, page title, URL, and page number that browsers normally add. The layout is already sized for a 5½ × 4 in receipt.
+    </div>
     <button class="print-btn" onclick="window.print()">Print Invoice</button>
     
     <div class="invoice">
@@ -315,7 +387,7 @@ $invoice_number = str_pad($payment['payment_id'], 7, '0', STR_PAD_LEFT);
             </div>
             <div>
                 <div class="invoice-title">SERVICE INVOICE</div>
-                <div style="margin-top: 10px;">
+                <div class="date-row" style="margin-top: 10px;">
                     Date <span class="date-field"><?php echo date('F d, Y', strtotime($payment['payment_date'])); ?></span>
                 </div>
             </div>
@@ -323,7 +395,7 @@ $invoice_number = str_pad($payment['payment_id'], 7, '0', STR_PAD_LEFT);
         
         <!-- Sold To Section -->
         <div class="sold-to">
-            <div style="font-weight: bold; margin-bottom: 10px;">SOLD TO:</div>
+            <div class="sold-to-heading" style="font-weight: bold; margin-bottom: 10px;">SOLD TO:</div>
             
             <div class="field-row">
                 <span class="field-label">Registered Name</span>
@@ -332,7 +404,8 @@ $invoice_number = str_pad($payment['payment_id'], 7, '0', STR_PAD_LEFT);
             
             <div class="field-row">
                 <span class="field-label">TIN</span>
-                <span class="field-value"><?php echo htmlspecialchars($payment['account_number']); ?></span>
+                <span class="field-value">006-459-157-00000 VAT Tel. No. (019) 3200525</span>
+                <!-- <span class="field-value"><?php echo htmlspecialchars($payment['account_number']); ?></span> -->
             </div>
             
             <div class="field-row">
@@ -388,8 +461,8 @@ $invoice_number = str_pad($payment['payment_id'], 7, '0', STR_PAD_LEFT);
                 </tr>
                 <?php endif; ?>
                 
-                <!-- Empty rows for formatting -->
-                <?php for ($i = 0; $i < (6 - ($payment['internet_fee'] > 0 ? 1 : 0) - ($payment['cable_fee'] > 0 ? 1 : 0) - ($payment['service_fee'] > 0 ? 1 : 0) - ($payment['material_fee'] > 0 ? 1 : 0)); $i++): ?>
+                <!-- Empty rows for formatting (kept minimal to fit the 4in-tall receipt) -->
+                <?php for ($i = 0; $i < (2 - ($payment['internet_fee'] > 0 ? 1 : 0) - ($payment['cable_fee'] > 0 ? 1 : 0) - ($payment['service_fee'] > 0 ? 1 : 0) - ($payment['material_fee'] > 0 ? 1 : 0)); $i++): ?>
                 <tr>
                     <td>&nbsp;</td>
                     <td>&nbsp;</td>
@@ -412,7 +485,7 @@ $invoice_number = str_pad($payment['payment_id'], 7, '0', STR_PAD_LEFT);
                     <span>Received the amount of</span>
                 </div>
                 
-                <div style="margin-top: 10px; border-bottom: 1px solid #000; min-height: 30px; padding: 5px;">
+                <div class="amount-words-box" style="margin-top: 10px; border-bottom: 1px solid #000; min-height: 30px; padding: 5px;">
                     <?php 
                     $words = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
                     echo '₱' . number_format($payment['amount_paid'], 2);
@@ -443,7 +516,7 @@ $invoice_number = str_pad($payment['payment_id'], 7, '0', STR_PAD_LEFT);
                     <span>₱ <?php echo number_format($payment['amount_paid'], 2); ?></span>
                 </div>
                 
-                <div style="margin-top: 10px; font-size: 10px;">
+                <div class="sc-pwd-notes" style="margin-top: 10px; font-size: 10px;">
                     <div>SC/PWD/NAAC/MOVI</div>
                     <div>Solo Parent ID No.: ______________</div>
                     <div>SC/PWD/NAAC/MOVI</div>
@@ -465,10 +538,10 @@ $invoice_number = str_pad($payment['payment_id'], 7, '0', STR_PAD_LEFT);
         
         <!-- Signatures -->
         <div class="signatures" style="text-align: right;">
-            <div style="margin-bottom: 40px;">
+            <div class="sig-space" style="margin-bottom: 40px;">
                 <div class="signature-line"><?php echo htmlspecialchars($payment['cashier_name'] ?? 'Cashier'); ?></div>
             </div>
-            <div style="font-size: 11px;">Cashier/Authorized Representative</div>
+            <div class="sig-label" style="font-size: 11px;">Cashier/Authorized Representative</div>
         </div>
         
         <!-- Invoice Number -->
