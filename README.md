@@ -73,9 +73,9 @@ billing_system/
 
 | Username | Password | Role |
 |---|---|---|
-| `admin` | `admin123` | Administrator |
-| `accounting` | `password123` | Accounting |
-| `cashier` | `password123` | Cashier |
+| `admin` | `password` | Administrator |
+| `accounting` | `password` | Accounting |
+| `cashier` | `password` | Cashier |
 
 > ⚠️ Change these credentials before deploying to a real/production environment.
 
