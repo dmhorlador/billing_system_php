@@ -9,6 +9,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['action'])) {
         $month = intval($_POST['month']);
         $year = intval($_POST['year']);
         $generated = 0; $skipped = 0; $errors = [];
+        $advance_credit = 0.00; $advance_ids = [];
         
         $customers = $conn->query("SELECT c.customer_id, c.account_number, c.subscriber_name, c.monthly_fee, c.status, c.date_connected, c.disconnection_date FROM customers c ORDER BY c.account_number");
         

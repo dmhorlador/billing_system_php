@@ -130,19 +130,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_SESSION['role'] === 'admin' && is
         }
     }
 
-    elseif ($_POST['action'] === 'remove_pending_charge') {
-        $charge_id = intval($_POST['charge_id']);
-        // Only allow removing charges that haven't been rolled into a bill yet
-        $stmt = $conn->prepare("DELETE FROM pending_charges WHERE charge_id = ? AND customer_id = ? AND status = 'pending'");
-        $stmt->bind_param("ii", $charge_id, $customer_id);
-        if ($stmt->execute() && $stmt->affected_rows > 0) {
-            log_activity($_SESSION['user_id'], 'REMOVE_PENDING_CHARGE', 'pending_charges', $charge_id, "Removed pending charge for {$customer['subscriber_name']}");
-            $charge_success = "Pending charge removed.";
-        } else {
-            $charge_error = "Could not remove this charge (it may already be on a bill).";
-        }
-        $stmt->close();
-    }
 }
 
 $last_payment = $conn->query("SELECT MAX(payment_date) as lp FROM payments WHERE customer_id = $customer_id")->fetch_assoc()['lp'];
@@ -255,7 +242,7 @@ $packages_list = $conn->query("SELECT * FROM packages WHERE status='active' ORDE
             <div class="table-container mb-3 no-print">
                 <div class="table-header"><h2>Pending Charges (Next Bill)</h2></div>
                 <table>
-                    <thead><tr><th>Type</th><th>Item</th><th>Qty</th><th>Unit Price</th><th>Amount</th><th>Remarks</th><th>Added By</th><th>Date</th><?php if ($_SESSION['role'] === 'admin'): ?><th>Actions</th><?php endif; ?></tr></thead>
+                    <thead><tr><th>Type</th><th>Item</th><th>Qty</th><th>Unit Price</th><th>Amount</th><th>Remarks</th><th>Added By</th><th>Date</th><th>Status</th></tr></thead>
                     <tbody>
                         <?php if ($pending_charges && $pending_charges->num_rows > 0): $pending_total = 0; while ($pc = $pending_charges->fetch_assoc()): $pending_total += $pc['amount']; ?>
                         <tr>
@@ -267,23 +254,15 @@ $packages_list = $conn->query("SELECT * FROM packages WHERE status='active' ORDE
                             <td><?php echo htmlspecialchars($pc['remarks'] ?? ''); ?></td>
                             <td><?php echo htmlspecialchars($pc['added_by_name'] ?? 'System'); ?></td>
                             <td><?php echo date('M d, Y', strtotime($pc['created_at'])); ?></td>
-                            <?php if ($_SESSION['role'] === 'admin'): ?>
-                            <td>
-                                <form method="POST" onsubmit="return confirm('Remove this pending charge?');" style="display:inline;">
-                                    <input type="hidden" name="action" value="remove_pending_charge">
-                                    <input type="hidden" name="charge_id" value="<?php echo $pc['charge_id']; ?>">
-                                    <button type="submit" class="btn btn-sm btn-delete">Remove</button>
-                                </form>
-                            </td>
-                            <?php endif; ?>
+                            <td><span class="badge badge-warning">Pending</span></td>
                         </tr>
                         <?php endwhile; ?>
                         <tr class="table-row-total">
                             <td colspan="4" class="text-right">TOTAL PENDING:</td>
                             <td><?php echo format_currency($pending_total); ?></td>
-                            <td colspan="<?php echo $_SESSION['role']==='admin'?4:3; ?>"></td>
+                            <td colspan="4"></td>
                         </tr>
-                        <?php else: ?><tr><td colspan="<?php echo $_SESSION['role']==='admin'?9:8; ?>" class="text-center">No pending charges. Service fees / materials added here will appear on the subscriber's next billing statement.</td></tr><?php endif; ?>
+                        <?php else: ?><tr><td colspan="9" class="text-center">No pending charges. Service fees / materials added here will appear on the subscriber's next billing statement.</td></tr><?php endif; ?>
                     </tbody>
                 </table>
             </div>
